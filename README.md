@@ -1,116 +1,44 @@
-# 🤖 AI Research Assistant
+# AI Research Assistant
 
-An intelligent **AI-powered Research and Document Assistant** built with LangChain, Streamlit, Groq, FAISS, and Hugging Face embeddings.
+A Streamlit research and document assistant built with LangChain, Groq, FAISS and Hugging Face embeddings.
 
-The application combines **Agentic AI with Retrieval-Augmented Generation (RAG)**, allowing users to chat normally, upload multiple PDF documents, search academic research, and retrieve external information using AI-powered tools.
+## Run locally
 
-The AI agent automatically decides which tool to use based on the user's question.
+Python 3.11 or 3.12 is recommended.
 
----
+```bash
+python -m pip install -r requirements.txt
+streamlit run app.py
+```
 
-## ✨ Features
+Set `GROQ_API_KEY` in a local `.env` file or Streamlit secrets. Set `TAVILY_API_KEY` optionally to enable web search in General research mode. Never commit your keys.
 
-### 💬 AI-Powered Chat
+## How to use
 
-Ask general questions and interact with an AI assistant powered by an LLM through Groq.
+- **Uploaded PDFs:** Select one or more PDFs in the sidebar. The app extracts text, splits it into chunks, embeds them using `sentence-transformers/all-MiniLM-L6-v2`, and indexes them in FAISS. Each answer retrieves context from the current selection and asks the model to cite filenames and one-based PDF page numbers.
+- **General research:** Use the LangChain tool-calling agent for general questions, arXiv, Wikipedia and optional Tavily web search. This mode does not send PDF excerpts to external search tools.
+- To replace a PDF, remove the old file from the uploader and add the new one. Adding a PDF while retaining older selections searches all selected PDFs.
+- Use **Delete Uploaded PDFs** to clear the selection, FAISS index and chat. The app also clears the chat and rebuilds the index automatically whenever file contents or the selected set change.
+- PDF processing is isolated by Streamlit session. Only the embedding model is shared; uploaded PDF bytes and indexes are not written to a common folder.
+- Scanned PDFs need OCR before uploading. Password-protected or unreadable files are reported instead of silently using an old index. Retrieval is limited to relevant chunks, so exhaustive document summaries may omit details.
+- PDF answers send retrieved document excerpts to the configured Groq model; avoid uploading sensitive documents unless you are authorized to do so.
 
-The agent can answer directly when no external information is required.
-
-### 📄 Multi-PDF Question Answering
-
-Upload one or multiple PDF documents and ask questions about their contents.
-
-The system:
-
-1. Loads uploaded PDFs
-2. Extracts document text
-3. Splits the text into chunks
-4. Generates semantic embeddings
-5. Stores embeddings in FAISS
-6. Retrieves relevant information based on the user's question
-7. Uses the retrieved context to generate an answer
-
-PDF upload is completely optional. The assistant can still answer normal questions without any uploaded documents.
-
-### 🧠 Agentic Tool Selection
-
-The application uses a LangChain tool-calling agent that automatically determines which source or tool should be used.
-
-Depending on the question, the agent can:
-
-- Answer directly using the LLM
-- Search uploaded PDFs
-- Search academic papers
-- Search external/web information
-- Combine information from multiple tools
-
-The user does not need to manually select a mode.
-
-### 🔍 Semantic Document Search
-
-Uploaded documents are converted into vector embeddings using:
-
-`sentence-transformers/all-MiniLM-L6-v2`
-
-The embeddings are stored in a **FAISS vector database**, enabling semantic search across document content.
-
-### 📚 Academic Research Search
-
-The agent can use **Arxiv** to retrieve information about:
-
-- Research papers
-- Machine Learning
-- Deep Learning
-- Generative AI
-- LLMs
-- Computer Science
-- Other academic topics
-
-### 🌐 External Information Tools
-
-The AI agent can use external search/research tools when the required information is not available in uploaded documents or when additional information is needed.
-
-### 🗑️ Document Management
-
-Users can remove uploaded PDFs and clear their associated vector data when the documents are no longer needed.
-
----
-
-## 🏗️ Architecture
+## Architecture
 
 ```text
-                    User
-                      │
-                      ▼
-               Streamlit UI
-                      │
-            ┌─────────┴─────────┐
-            │                   │
-       User Question       PDF Upload
-            │                   │
-            │                   ▼
-            │             PDF Loader
-            │                   │
-            │                   ▼
-            │              Text Splitter
-            │                   │
-            │                   ▼
-            │          Hugging Face Embeddings
-            │                   │
-            │                   ▼
-            │                 FAISS
-            │                   │
-            └─────────┬─────────┘
-                      ▼
-               LangChain Agent
-                      │
-          ┌───────────┼───────────┐
-          ▼           ▼           ▼
-     PDF Search     Arxiv      Other Tools
-          │           │           │
-          └───────────┼───────────┘
-                      ▼
-                   Groq LLM
-                      │
-                      ▼
-                 Final Answer
+Upload selection --> content fingerprint --> extract pages --> split --> FAISS
+                                                                |
+PDF question ----------------------------------------> retrieve excerpts
+                                                                |
+                                                     Groq grounded answer
+
+General research question --> LangChain agent --> arXiv / Wikipedia / Tavily
+```
+
+## Regression tests
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+Tests generate small PDFs and verify content-based invalidation, same-name replacement, add/remove/clear, session isolation, failed indexing, unreadable files, source metadata and unchanged-upload reuse. The index lifecycle tests use a fake vector builder to avoid model downloads and API keys.
