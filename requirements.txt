@@ -8,6 +8,7 @@ langchain-groq
 langchain-huggingface
 langchain-tavily
 sentence-transformers
+langchain-nvidia-ai-endpoints
 faiss-cpu
 pypdf
 wikipedia
