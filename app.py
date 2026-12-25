@@ -124,7 +124,12 @@ if prompt:
     start = time.process_time()
     response = agent_executor.invoke({'input':prompt})
     print(f"Response Time:{time.process_time() - start}")
-    st.write(response['output'])
+    
+    try:
+        response = agent_executor.invoke({"input": prompt})
+        st.write(response["output"])
+    except groq.APIError as e:
+        st.error(f"Groq API Error: {e.message}")
 
      # Delete PDFs button
     if st.button("Delete Uploaded PDFs"):
