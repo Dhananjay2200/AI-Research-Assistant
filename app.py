@@ -101,8 +101,13 @@ prompt = client.pull_prompt("hwchase17/openai-functions-agent",
 
 ## llm
 llm = ChatGroq(
-    model = "openai/gpt-oss-120b",
-    temperature=0.6
+    model="openai/gpt-oss-120b",
+    temperature=0.3,
+    streaming=False,  # Forces non-streaming requests so _stream doesn't crash
+    model_kwargs={
+        "reasoning_effort": "low",  # Keeps reasoning brief and prevents tool-call timeouts
+        "parallel_tool_calls": False,  # Required: gpt-oss-120b on Groq does not support parallel tool calls
+    },
 )
 
 ## Agents
