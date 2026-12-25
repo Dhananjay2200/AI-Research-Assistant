@@ -24,45 +24,61 @@ import arxiv
 from langchain_core.tools import tool
 
 
+import re
+
+
 @tool
 def search_arxiv(query: str) -> str:
     """Search arXiv for scientific and academic research papers."""
+    
+    # 1. Clean the query to remove special characters that can trigger HTTP errors
+    clean_query = re.sub(r"[^\w\s-]", " ", query).strip()
+    if not clean_query:
+        return "Invalid search query provided."
 
-    client = arxiv.Client()
+    # 2. Respect arXiv's 3-second rate limit and add extra retries
+    client = arxiv.Client(
+        page_size=3,
+        delay_seconds=3.5,
+        num_retries=5
+    )
 
     search = arxiv.Search(
-        query=query,
+        query=clean_query,
         max_results=3,
         sort_by=arxiv.SortCriterion.Relevance
     )
 
     results = []
 
-    for paper in client.results(search):
-        authors = ", ".join(
-            author.name for author in paper.authors
+    # 3. Catch HTTP and connection errors so the agent recovers gracefully
+    try:
+        for paper in client.results(search):
+            authors = ", ".join(author.name for author in paper.authors)
+
+            results.append(
+                f"""Title: {paper.title}
+                Authors: {authors}
+                Published: {paper.published.strftime('%Y-%m-%d')}
+                Summary:
+                {paper.summary}
+                Paper URL:
+                {paper.entry_id}"""
+                            )
+
+    except arxiv.HTTPError as e:
+        return (
+            f"arXiv API returned HTTP {e.status} (likely rate-limited on Streamlit Cloud). "
+            "Inform the user that arXiv is temporarily busy and answer using your general knowledge or another tool."
         )
-
-        results.append(
-            f"""
-Title: {paper.title}
-
-Authors: {authors}
-
-Published: {paper.published}
-
-Summary:
-{paper.summary}
-
-Paper URL:
-{paper.entry_id}
-"""
-        )
+    except Exception as e:
+        return f"An error occurred while searching arXiv: {str(e)}"
 
     if not results:
         return "No arXiv papers found."
 
-    return "\n\n".join(results)
+    return "\n\n---\n\n".join(results)
+
 
 
 
