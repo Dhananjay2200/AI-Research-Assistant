@@ -5,7 +5,7 @@ from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_classic.text_splitter import RecursiveCharacterTextSplitter
 from langchain_classic.chains.combine_documents import create_stuff_documents_chain
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_nvidia_ai_endpoints import ChatNVIDIA
+from langchain_groq import ChatGroq
 from langchain_classic.chains import create_retrieval_chain
 from langchain_community.vectorstores import FAISS
 from langchain_community.document_loaders import PyPDFDirectoryLoader
@@ -19,9 +19,9 @@ import time
 import shutil
 
 load_dotenv()
-api_key = os.getenv("NVIDIA_API_KEY")
+api_key = os.getenv("GROQ_API_KEY")
 if not api_key:
-    api_key = st.secrets.get("NVIDIA_API_KEY")
+    api_key = st.secrets.get("GROQ_API_KEY")
 
 PDF_FOLDER = './documents'
 os.makedirs(PDF_FOLDER,exist_ok=True)
@@ -60,40 +60,38 @@ def vector_embeddings():
         st.session_state.vectors = FAISS.from_documents(st.session_state.final_docs,st.session_state.embedding)
 
 tools = list(Tools)
-from langchain_core.tools import tool
-
 if uploaded_files:
     with st.spinner("Processing PDFs and creating embeddings... Please wait."):
-        vector_embeddings()
-        st.success("✅ Documents are ready! You can now ask questions.")
+            vector_embeddings()
 
-    pdf_retriever = st.session_state.vectors.as_retriever(
-        search_type="mmr",
-        search_kwargs={"k": 8, "fetch_k": 20}
-    )
+            st.success("✅ Documents are ready! You can now ask questions.")
+    
+    pdf_retriever = st.session_state.vectors.as_retriever(search_type="mmr",
+    search_kwargs={
+        "k": 8,
+        "fetch_k": 20})
 
-    @tool
-    def pdf_search(query: str) -> str:
-        """Search all uploaded PDF documents for information relevant to the user's question.
+    desc = """
+    Search all uploaded PDF documents for information relevant to the user's question.
 
-        Use this tool whenever:
-        - The user asks about information contained in an uploaded PDF.
-        - The user asks about a course name, course title, syllabus, topic, person,
-          project, skill, experience, date, company, or any other detail that may
-          appear in an uploaded document.
-        - The user refers to "my PDF", "this PDF", "uploaded document", "my resume",
-          "my course", "the document", or similar phrases.
-        - Information may need to be combined from different parts or pages of
-          one or more PDFs.
+Use this tool whenever:
+- The user asks about information contained in an uploaded PDF.
+- The user asks about a course name, course title, syllabus, topic, person,
+  project, skill, experience, date, company, or any other detail that may
+  appear in an uploaded document.
+- The user refers to "my PDF", "this PDF", "uploaded document", "my resume",
+  "my course", "the document", or similar phrases.
+- Information may need to be combined from different parts or pages of
+  one or more PDFs.
 
-        Search the PDFs before assuming that information is missing.
-        """
-        docs = pdf_retriever.invoke(query)
-        if not docs:
-            return "No relevant information found in the uploaded PDFs."
-        return "\n\n---\n\n".join(doc.page_content for doc in docs)
+Search the PDFs before assuming that information is missing.
+If the first retrieved chunks are insufficient, use the available context
+carefully and do not invent facts that are not present in the documents.
 
-    tools.append(pdf_search)
+    """
+    pdf_tool = create_retriever_tool(pdf_retriever,'pdf_search',desc)
+
+    tools.append(pdf_tool)
 
 
 # prompt
@@ -102,11 +100,9 @@ prompt = client.pull_prompt("hwchase17/openai-functions-agent",
                   dangerously_pull_public_prompt=True)
 
 ## llm
-llm = ChatNVIDIA(
-    model="nvidia/nemotron-3.5-lightning-30b-a3b",  # Or "nvidia/nemotron-3.5-lightning-30b-a3b"
-    temperature=0.6,
-    max_completion_tokens=8192,
-    chat_template_kwargs={"enable_thinking": True},
+llm = ChatGroq(
+    model = "openai/gpt-oss-120b",
+    temperature=0.6
 )
 
 ## Agents
