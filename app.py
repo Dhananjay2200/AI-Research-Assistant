@@ -72,7 +72,7 @@ if uploaded_files:
         search_kwargs={"k": 8, "fetch_k": 20}
     )
 
-    @tool(handle_validation_error=True)
+    @tool
     def pdf_search(query: str) -> str:
         """Search all uploaded PDF documents for information relevant to the user's question.
 
