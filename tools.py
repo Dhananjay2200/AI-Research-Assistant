@@ -1,30 +1,10 @@
-from langchain_tavily import TavilySearch
-from dotenv import load_dotenv
-from langchain_community.utilities import ArxivAPIWrapper,WikipediaAPIWrapper
-from langchain_community.tools import ArxivQueryRun,WikipediaQueryRun
-import os
-import wikipedia
-import streamlit as st
-
-load_dotenv()
-
-api_key = os.getenv("TAVILY_API_KEY")
-
-
-if not api_key:
-    api_key = st.secrets.get("TAVILY_API_KEY")
-web_tools = TavilySearch(max_results=3,
-                        tavily_api_key=api_key)
-
-
-# arxiv_wrapper = ArxivAPIWrapper(top_k_results=3,doc_content_chars_max=500)
-# arxiv = ArxivQueryRun(api_wrapper=arxiv_wrapper)
-
-import arxiv
-from langchain_core.tools import tool
-
-
 import re
+import arxiv
+from langchain_tavily import TavilySearch
+from langchain_community.utilities import WikipediaAPIWrapper
+from langchain_community.tools import WikipediaQueryRun
+from langchain_core.tools import tool
+import wikipedia
 
 
 @tool
@@ -40,7 +20,7 @@ def search_arxiv(query: str) -> str:
     client = arxiv.Client(
         page_size=3,
         delay_seconds=3.5,
-        num_retries=5
+        num_retries=2
     )
 
     search = arxiv.Search(
@@ -68,7 +48,7 @@ def search_arxiv(query: str) -> str:
 
     except arxiv.HTTPError as e:
         return (
-            f"arXiv API returned HTTP {e.status} (likely rate-limited on Streamlit Cloud). "
+            f"arXiv API returned HTTP {getattr(e, 'status', 'unknown')} (likely rate-limited on Streamlit Cloud). "
             "Inform the user that arXiv is temporarily busy and answer using your general knowledge or another tool."
         )
     except Exception as e:
@@ -82,13 +62,16 @@ def search_arxiv(query: str) -> str:
 
 
 
-# Set a custom User-Agent
-wikipedia.wikipedia.USER_AGENT = (
-    "MyLangChainApp/1.0 (dhananjaykarena@gmail.com)"
-)
-wiki_wrapper = WikipediaAPIWrapper(top_k_results=3,doc_content_chars_max=500)
-wiki = WikipediaQueryRun(api_wrapper=wiki_wrapper)
-
-Tools = [web_tools,search_arxiv,wiki]
+# Set a neutral User-Agent.
+wikipedia.wikipedia.USER_AGENT = "AIResearchAssistant/1.0"
 
 
+def make_tools(tavily_key=None):
+    """Web search is optional; missing Tavily credentials must not break PDF chat."""
+    wiki = WikipediaQueryRun(api_wrapper=WikipediaAPIWrapper(
+        top_k_results=3, doc_content_chars_max=1500
+    ))
+    tools = [search_arxiv, wiki]
+    if tavily_key:
+        tools.append(TavilySearch(max_results=3, tavily_api_key=tavily_key))
+    return tools
