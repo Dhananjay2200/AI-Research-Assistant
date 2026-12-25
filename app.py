@@ -60,38 +60,41 @@ def vector_embeddings():
         st.session_state.vectors = FAISS.from_documents(st.session_state.final_docs,st.session_state.embedding)
 
 tools = list(Tools)
+from langchain_core.tools import tool
+
 if uploaded_files:
     with st.spinner("Processing PDFs and creating embeddings... Please wait."):
-            vector_embeddings()
+        vector_embeddings()
+        st.success("✅ Documents are ready! You can now ask questions.")
 
-            st.success("✅ Documents are ready! You can now ask questions.")
-    
-    pdf_retriever = st.session_state.vectors.as_retriever(search_type="mmr",
-    search_kwargs={
-        "k": 8,
-        "fetch_k": 20})
+    pdf_retriever = st.session_state.vectors.as_retriever(
+        search_type="mmr",
+        search_kwargs={"k": 8, "fetch_k": 20}
+    )
 
-    desc = """
-    Search all uploaded PDF documents for information relevant to the user's question.
+    @tool(handle_validation_error=True)
+    def pdf_search(query: str) -> str:
+        """Search all uploaded PDF documents for information relevant to the user's question.
 
-Use this tool whenever:
-- The user asks about information contained in an uploaded PDF.
-- The user asks about a course name, course title, syllabus, topic, person,
-  project, skill, experience, date, company, or any other detail that may
-  appear in an uploaded document.
-- The user refers to "my PDF", "this PDF", "uploaded document", "my resume",
-  "my course", "the document", or similar phrases.
-- Information may need to be combined from different parts or pages of
-  one or more PDFs.
+        Use this tool whenever:
+        - The user asks about information contained in an uploaded PDF.
+        - The user asks about a course name, course title, syllabus, topic, person,
+          project, skill, experience, date, company, or any other detail that may
+          appear in an uploaded document.
+        - The user refers to "my PDF", "this PDF", "uploaded document", "my resume",
+          "my course", "the document", or similar phrases.
+        - Information may need to be combined from different parts or pages of
+          one or more PDFs.
 
-Search the PDFs before assuming that information is missing.
-If the first retrieved chunks are insufficient, use the available context
-carefully and do not invent facts that are not present in the documents.
+        Search the PDFs before assuming that information is missing.
+        """
+        docs = pdf_retriever.invoke(query)
+        if not docs:
+            return "No relevant information found in the uploaded PDFs."
+        return "\n\n---\n\n".join(doc.page_content for doc in docs)
 
-    """
-    pdf_tool = create_retriever_tool(pdf_retriever,'pdf_search',desc)
+    tools.append(pdf_search)
 
-    tools.append(pdf_tool)
 
 # prompt
 client = Client()
