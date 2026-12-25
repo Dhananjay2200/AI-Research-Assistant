@@ -5,7 +5,7 @@ from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_classic.text_splitter import RecursiveCharacterTextSplitter
 from langchain_classic.chains.combine_documents import create_stuff_documents_chain
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_groq import ChatGroq
+from langchain_nvidia_ai_endpoints import ChatNVIDIA
 from langchain_classic.chains import create_retrieval_chain
 from langchain_community.vectorstores import FAISS
 from langchain_community.document_loaders import PyPDFDirectoryLoader
@@ -19,9 +19,9 @@ import time
 import shutil
 
 load_dotenv()
-api_key = os.getenv("GROQ")
+api_key = os.getenv("NVIDIA_API_KEY")
 if not api_key:
-    api_key = st.secrets.get("GROQ")
+    api_key = st.secrets.get("NVIDIA_API_KEY")
 
 PDF_FOLDER = './documents'
 os.makedirs(PDF_FOLDER,exist_ok=True)
@@ -99,9 +99,12 @@ prompt = client.pull_prompt("hwchase17/openai-functions-agent",
                   dangerously_pull_public_prompt=True)
 
 ## llm
-llm = ChatGroq(groq_api_key=api_key,
-               model_name = "openai/gpt-oss-20b",
-               temperature=0)
+llm = ChatNVIDIA(
+    model="nvidia/nemotron-3.5-lightning-30b-a3b",  # Or "nvidia/nemotron-3.5-lightning-30b-a3b"
+    temperature=0.6,
+    max_completion_tokens=8192,
+    chat_template_kwargs={"enable_thinking": True},
+)
 
 ## Agents
 agent = create_tool_calling_agent(llm = llm,
